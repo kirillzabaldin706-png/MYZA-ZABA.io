@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Личные данные пользователя — читать/писать только себе
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Заявки на треки
+    match /submissions/{submissionId} {
+      // создать заявку может любой вошедший пользователь,
+      // но только указав себя как автора
+      allow create: if request.auth != null &&
+                       request.resource.data.submittedByUid == request.auth.uid;
+
+      // читать/менять/удалять заявку может:
+      // - сам автор заявки (свою же)
+      // - либо админ (читает/одобряет/отклоняет любые)
+      allow read: if request.auth != null &&
+                     (resource.data.submittedByUid == request.auth.uid ||
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+
+      allow update, delete: if request.auth != null &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Обращения в поддержку (ошибки, подписка, предложения)
+    match /supportTickets/{ticketId} {
+      // создать обращение может любой вошедший пользователь,
+      // но только указав себя как автора
+      allow create: if request.auth != null &&
+                       request.resource.data.submittedByUid == request.auth.uid;
+
+      // читать обращение может:
+      // - сам автор (свои же)
+      // - либо админ (видит все)
+      allow read: if request.auth != null &&
+                     (resource.data.submittedByUid == request.auth.uid ||
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+
+      // менять статус / отвечать / удалять может только админ
+      allow update, delete: if request.auth != null &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Треки и плейлисты — читать всем, писать только админу
+    match /{document=**} {
+      allow read: if true;
+      allow write: if request.auth != null &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+  }
+}
